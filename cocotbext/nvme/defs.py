@@ -71,6 +71,13 @@ class StatusCode(enum.IntEnum):
     AbortDueToMissingFuse   = 0xa
     InvalidNs       = 0xb
 
+class StatusCodeType(enum.IntEnum):
+    Generic     = 0x0
+    CmdSpecific = 0x1
+
+class CmdSpecificStatus(enum.IntEnum):
+    InvalidLogPage  = 0x9
+
 
 class nvme_caps(bitfield):
     def __init__(self):
@@ -294,6 +301,20 @@ class NvmeSecCtrlList(bitfield):
         self.rsvd = binval(31*8) 
         self.numctlr = binval(8) #Number of identifiers
 
+
+# Firmware Slot Information log (LID 03h), 512 bytes
+class getlogpage_fw_slot(bitfield):
+    def __init__(self):
+        self.rsvd_64_511 = binval(448*8)
+        self.frs7 = binval(8*8)         # firmware revision, slot 7
+        self.frs6 = binval(8*8)
+        self.frs5 = binval(8*8)
+        self.frs4 = binval(8*8)
+        self.frs3 = binval(8*8)
+        self.frs2 = binval(8*8)
+        self.frs1 = binval(8*8)         # firmware revision, slot 1
+        self.rsvd_1_7 = binval(7*8)
+        self.afi = binval(8)            # active firmware info: bits 2:0 active slot
 
 class getlogpage_smart_health(bitfield):
     def __init__(self):

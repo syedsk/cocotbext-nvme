@@ -464,6 +464,8 @@ class NvmeController():
             identify.subnqn.buff = nqn + b"\x00" * (256 - len(nqn))
             # formatnvm supported
             identify.oacs.integer = (1<<1)
+            # 1 firmware slot, slot 1 read only
+            identify.frmw.integer = (1 << 1) | 1
             # write the response to dest
             data = identify.to_bytes(byteorder="little")
             await self.ctrlr_write_resp(prp1, prp2, data)
@@ -493,13 +495,13 @@ class NvmeController():
                 # 4096bytes block size
                 lbaf.lbads.integer = 12
                 identify.lbaf1.buff = lbaf.to_bytes(byteorder="little")
-            else:
-                # send zero filled in struct
-                pass
 
-            # write the response to dest
-            data = identify.to_bytes(byteorder="little")
-            await self.ctrlr_write_resp(prp1, prp2, data)
+                # write the response to dest
+                data = identify.to_bytes(byteorder="little")
+                await self.ctrlr_write_resp(prp1, prp2, data)
+            else:
+                # NN=1, so any other NSID is invalid
+                status_code = StatusCode.InvalidNs
 
         elif (cdw10.cns.integer == Cns.ActiveNsidLst): #active nsid list
             self.log.info("ActiveNsidLst")
@@ -655,6 +657,8 @@ class NvmeController():
         # number of dwords to return (zero based)
         numd = ((dw11.numdu.integer << 16) | dw10.numdl.integer) + 1
         xfer_len = numd * 4
+        sct = StatusCodeType.Generic
+        sc = StatusCode.Success
 
         prp1 = cmd.prp1.integer
         prp2 = cmd.prp2.integer
@@ -670,10 +674,23 @@ class NvmeController():
             # return exactly the requested length: truncate, or zero pad
             data = data[:xfer_len].ljust(xfer_len, b"\x00")
             await self.ctrlr_write_data(prp1, prp2, data)
+        elif (lid == 1): # error information log: no errors recorded
+            await self.ctrlr_write_data(prp1, prp2, bytes(xfer_len))
+        elif (lid == 3): # firmware slot information log
+            fw_slot_log = getlogpage_fw_slot()
+            fw_slot_log.afi.integer = 1                 # slot 1 active
+            fw_slot_log.frs1.buff = b"1.0     "         # same as identify ctrl FR
+            data = fw_slot_log.to_bytes(byteorder="little")
+            data = data[:xfer_len].ljust(xfer_len, b"\x00")
+            await self.ctrlr_write_data(prp1, prp2, data)
+        else:
+            self.log.warning("Unsupported log page: 0x%02x", lid)
+            sct = StatusCodeType.CmdSpecific
+            sc = CmdSpecificStatus.InvalidLogPage
 
         # write the completion
         sq = self.submission_queues[0]
-        await self.ctrlr_write_completion(sq, cmd)
+        await self.ctrlr_write_completion(sq, cmd, sct=sct, sc=sc)
 
     async def ctrlr_cmd_setfeatures(self, cmd):
         self.log.info("CMD: setfeatures")
