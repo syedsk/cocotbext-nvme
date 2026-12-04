@@ -99,7 +99,7 @@ class NvmeController():
         admin_cq = NvmeQueue(qid=0, mapped_qid=0)
         self.completion_queues.append(admin_cq)
 
-        self.ep.register_nvme_write_handler(self.ctrlr_write_handler)
+        self.ep.register_region_write_handler(0, self.ctrlr_write_handler)
 
     def ctrlr_get_cq(self, qid):
         for cq in self.completion_queues:

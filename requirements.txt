@@ -1,3 +1,4 @@
+cocotbext-pcie[cosim] @ git+https://github.com/syedsk/cocotbext-pcie.git@qemu_cosim
 cocotb>=2.0,<3.0
 cocotbext-axi>=0.1.28
 cocotb-test>=0.3.0

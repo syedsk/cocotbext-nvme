@@ -42,8 +42,10 @@ a functional NVMe controller that can be driven by a real NVMe host driver
 
 - Python 3.9+
 - [cocotb](https://www.cocotb.org/) 2.x
-- [cocotbext-pcie](https://github.com/alexforencich/cocotbext-pcie)
-  (vendored under `cocotbext/pcie`)
+- [cocotbext-pcie](https://github.com/alexforencich/cocotbext-pcie) with QEMU cosim
+  support, from the `qemu_cosim` branch of
+  [syedsk/cocotbext-pcie](https://github.com/syedsk/cocotbext-pcie)
+  (installed via `requirements.txt`)
 - Python packages from `requirements.txt` (cocotb, cocotbext-axi,
   cocotb-test, pyzmq):
 - QEMU built with the `cocotb-pcie-endpoint` cosim device
@@ -170,10 +172,9 @@ cat /proc/partitions
 This cosimulation is functional, not timing-accurate: it faithfully models transactions and data, but not cycle-level timing or real hardware performance.
 ## License
 
-MIT License. This project builds on and vendors
+MIT License. This project builds on
 [cocotbext-pcie](https://github.com/alexforencich/cocotbext-pcie)
-(Copyright © Alex Forencich, MIT), whose copyright notice is retained in the
-vendored files.
+(Copyright © Alex Forencich, MIT).
 
 ## Acknowledgements
 
