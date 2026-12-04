@@ -23,6 +23,8 @@ class NvmeQueue():
         self.iv = iv
         # sq process thread id
         self.tid = None
+        # set when the host writes this SQ's tail doorbell
+        self.db_event = Event()
 
 class NvmeNs(Memory):
     def __init__(self, nsid=1):
@@ -131,7 +133,15 @@ class NvmeController():
         return
 
     async def ctrlr_write_handler(self, off, data, func):
-        self.log.info("ctrlr_write_handler: off: %r", hex(off))
+        self.log.debug("ctrlr_write_handler: off: %r", hex(off))
+
+        # SQ tail doorbell (assuming dstrd = 0): wake that SQ's process loop
+        if (off >= 0x1000 and (off & 0x4 == 0)):
+            qid = (off - 0x1000) >> 3
+            for sq in self.submission_queues:
+                if sq.qid == qid:
+                    sq.db_event.set()
+            return
         if (off == 0x14):
             cc = self.cc
             cc.populate(data, byteorder="little")
@@ -263,6 +273,7 @@ class NvmeController():
     async def ctrlr_admin_sq_process(self):
         sq = self.submission_queues[0]
         while True:
+            sq.db_event.clear()
             data = await self.ep.read_region(0, 0x1000, 4)
             doorbell = int.from_bytes(data, "little")
             #print ("new doorbell: ", doorbell)
@@ -300,7 +311,7 @@ class NvmeController():
                 # increment sq head
                 sq.head = (sq.head + 1) % (sq.size)
                 self.log.debug("After increment sq.head :%r ", sq.head)
-            await Timer(10000, units="ns")
+            await sq.db_event.wait()
 
     async def ctrlr_write_completion(self, sq, cmd, dw0=0, sct=0, sc=0):
         cq = self.ctrlr_get_cq(sq.mapped_qid)
@@ -692,7 +703,7 @@ class NvmeController():
         await self.ctrlr_write_completion(sq, cmd, dw0=1)
 
     async def ctrlr_cmd_read(self, sq, cmd):
-        self.log.info("CMD: Read")
+        self.log.debug("CMD: Read")
         nsid = cmd.nsid.integer
 
         slba = (cmd.dw11.integer << 32) | (cmd.dw10.integer)
@@ -714,7 +725,7 @@ class NvmeController():
         await self.ctrlr_write_completion(sq, cmd)
 
     async def ctrlr_cmd_write(self, sq, cmd):
-        self.log.info("CMD: Write")
+        self.log.debug("CMD: Write")
         nsid = cmd.nsid.integer
         slba = (cmd.dw11.integer << 32) | (cmd.dw10.integer)
         self.log.debug("nsid :%r slba:%r ", nsid, hex(slba))
@@ -739,6 +750,7 @@ class NvmeController():
     async def ctrlr_io_sq_process(self, sq):
         db_off = 0x1000 + (2 * sq.qid * 4)
         while (True):
+            sq.db_event.clear()
             data = await self.ep.read_region(0, db_off, 4)
             doorbell = int.from_bytes(data, "little")
             #print ("ioq :new doorbell: ", doorbell)
@@ -762,6 +774,6 @@ class NvmeController():
                 #print ("sq.head: ", sq.head)
                 sq.head = (sq.head + 1) % (sq.size)
                 #print ("After increment sq.head : ", sq.head)
-            await Timer(10000, unit="ns")
+            await sq.db_event.wait()
 
 
